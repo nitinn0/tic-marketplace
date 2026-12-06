@@ -127,7 +127,7 @@ export default function TermsPage() {
             firstName: incoming.firstName || session.user.firstName,
             lastName: incoming.lastName || session.user.lastName,
             status: incoming.status || session.user.status,
-            termsAcceptedAt: incoming.termsAcceptedAt || new Date().toISOString(),
+            termsAcceptedAt: incoming.termsAcceptedAt ?? session.user.termsAcceptedAt ?? null,
           },
         });
       }
@@ -135,17 +135,9 @@ export default function TermsPage() {
       router.refresh();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Unable to record acceptance.";
-      const session = getStoredSession();
-      if (session && /Cannot POST/i.test(message)) {
-        saveSession({
-          ...session,
-          user: { ...session.user, termsAcceptedAt: new Date().toISOString() },
-        });
-        router.replace(nextPath);
-        router.refresh();
-        return;
-      }
-      if (/401|Unauthorized|session/i.test(message)) {
+      if (/Cannot POST/i.test(message)) {
+        setError("Terms acceptance could not be saved because the server is out of date or unreachable. Please try again shortly.");
+      } else if (/401|Unauthorized|session/i.test(message)) {
         clearSession();
         setSignedIn(false);
         setError("Your session expired. Sign in again to accept the Terms.");

@@ -545,53 +545,49 @@ async function findExistingAppUser(authUser: { id: string; email?: string }) {
 }
 
 async function acceptTerms(authUser: { id: string; email?: string }) {
-  const acceptedAt = new Date().toISOString();
-  const fallback = {
+  // Never report success unless terms_accepted_at is really stored: a fake success
+  // lets the user through once, then /auth/me shows null and Terms reappears.
+  let admin: ReturnType<typeof getSupabaseAdmin>;
+  try {
+    admin = getSupabaseAdmin();
+  } catch {
+    throw new ApiError("Terms acceptance could not be saved: the API server is not reachable. Please try again shortly.", 503);
+  }
+
+  const appUser = await findExistingAppUser(authUser);
+  if (!appUser) throw new ApiError("User not found. Please sign in again.", 401);
+
+  const existing = camelize<{ id: string; termsAcceptedAt?: string | null }>(appUser);
+  if (!existing.termsAcceptedAt) {
+    const now = new Date().toISOString();
+    const { error } = await admin
+      .from("users")
+      .update({ terms_accepted_at: now, updated_at: now })
+      .eq("id", String(appUser.id));
+    if (error) throw new ApiError(`Terms acceptance could not be saved: ${error.message}`, 500);
+  }
+
+  const refreshed = await findExistingAppUser(authUser);
+  const user = camelize<{
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    status: string;
+    termsAcceptedAt?: string | null;
+  }>(refreshed ?? appUser);
+  if (!user.termsAcceptedAt) throw new ApiError("Terms acceptance could not be saved. Please try again.", 500);
+
+  return {
     user: {
-      id: authUser.id,
-      email: authUser.email ?? "",
-      status: "ACTIVE",
-      termsAcceptedAt: acceptedAt,
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      status: user.status,
+      termsAcceptedAt: user.termsAcceptedAt,
     },
   };
-
-  try {
-    const admin = getSupabaseAdmin();
-    const appUser = await findExistingAppUser(authUser);
-    if (!appUser) return fallback;
-    const existing = camelize<{ id: string; termsAcceptedAt?: string | null }>(appUser);
-    const stamp = existing.termsAcceptedAt ?? acceptedAt;
-    if (!existing.termsAcceptedAt) {
-      const { error } = await admin
-        .from("users")
-        .update({ terms_accepted_at: stamp, updated_at: new Date().toISOString() })
-        .eq("id", String(appUser.id));
-      if (error) return fallback;
-    }
-    const refreshed = (await findExistingAppUser(authUser)) ?? appUser;
-    const user = camelize<{
-      id: string;
-      email: string;
-      firstName: string;
-      lastName: string;
-      status: string;
-      termsAcceptedAt?: string | null;
-    }>(refreshed);
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        status: user.status,
-        termsAcceptedAt: user.termsAcceptedAt ?? stamp,
-      },
-    };
-  } catch {
-    // Nest records acceptance when that route exists. This path only runs when it
-    // does not, and still lets the signed-in user continue.
-    return fallback;
-  }
 }
 
 async function listModules() {

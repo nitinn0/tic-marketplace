@@ -77,7 +77,8 @@ export class MarketplaceCatalogService {
     ]);
     const index = buildTreeIndex(categories);
     const roots = (index.childrenOf.get(null) ?? []).filter((category) => category.active);
-    const listedServices = services.filter((service) => service.providers.length > 0);
+    // List every active catalogue service, even before a verified provider offers it.
+    const listedServices = services.filter((service) => isEffectivelyActive(index, service.categoryId));
 
     return {
       counts: {
@@ -117,7 +118,7 @@ export class MarketplaceCatalogService {
       .split(/[^a-z0-9]+/)
       .filter((word) => word.length > 0);
     const filtered = services.filter((service) => {
-      if (service.providers.length === 0) return false;
+      if (!isEffectivelyActive(index, service.categoryId)) return false;
       if (allowed && !allowed.has(service.categoryId)) return false;
       if (keywords.length === 0) return true;
       const path = ancestorsOf(index, service.categoryId).map((node) => node.name).join(' ');
@@ -138,7 +139,7 @@ export class MarketplaceCatalogService {
     ]);
     const index = buildTreeIndex(categories);
     const service = services.find((row) => row.slug === slug);
-    if (!service || !isEffectivelyActive(index, service.categoryId) || service.providers.length === 0) {
+    if (!service || !isEffectivelyActive(index, service.categoryId)) {
       throw new NotFoundException('Service not found');
     }
     const offering = providers.filter((provider) => provider.services.some((row) => row.service.id === service.id));

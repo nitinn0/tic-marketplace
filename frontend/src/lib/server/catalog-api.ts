@@ -398,7 +398,8 @@ async function marketplaceOnboardingCatalog() {
 
 async function marketplaceHome() {
   const catalog = await loadCatalog();
-  const services = activeServices(catalog).filter((service) => providerCountFor(service.id, catalog.providers) > 0);
+  // List every active catalogue service, even before a verified provider offers it.
+  const services = activeServices(catalog);
   const roots = (catalog.index.childrenOf.get(null) ?? []).filter((category) => category.active);
   const popularOrder = new Map(POPULAR_SLUGS.map((slug, position) => [slug, position]));
   const popular = [...services]
@@ -432,7 +433,8 @@ async function marketplaceHome() {
 
 async function marketplaceServices(url: URL) {
   const catalog = await loadCatalog();
-  const services = activeServices(catalog).filter((service) => providerCountFor(service.id, catalog.providers) > 0);
+  // List every active catalogue service, even before a verified provider offers it.
+  const services = activeServices(catalog);
   const categorySlug = url.searchParams.get("category");
   const category = categorySlug
     ? [...catalog.index.byId.values()].find((row) => row.slug === categorySlug && effectivelyActive(catalog.index, row.id))
@@ -464,7 +466,7 @@ async function marketplaceService(slug: string) {
   const catalog = await loadCatalog();
   const service = activeServices(catalog).find((row) => row.slug === slug);
   const offering = catalog.providers.filter((provider) => provider.services.some((row) => row.id === service?.id));
-  if (!service || offering.length === 0) throw new CatalogError("Service not found", 404);
+  if (!service) throw new CatalogError("Service not found", 404);
   return {
     ...serviceCard(service, catalog.index, offering.length, postedByFor(service.id, offering)),
     description: service.description,

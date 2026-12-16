@@ -20,8 +20,9 @@ coverage/
 **/coverage/
 
 # Uploaded provider service documents
-uploads/
-**/uploads/
+# (only the runtime upload folders — not source folders like backend/src/common/uploads)
+/uploads/
+/backend/uploads/
 
 # Logs
 npm-debug.log*

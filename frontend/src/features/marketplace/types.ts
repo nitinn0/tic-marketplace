@@ -50,6 +50,7 @@ export type MarketplaceProfessional = {
   baseCity: string | null;
   primaryAccreditation: string | null;
   bio?: string | null;
+  services?: Array<{ id: string; name: string; slug: string }>;
 };
 
 export type MarketplaceCategory = {

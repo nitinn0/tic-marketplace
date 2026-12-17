@@ -31,6 +31,7 @@ import type { OrganizationAccessContext } from '../rbac/services/organization-ac
 import { TaxonomyLookupService } from '../taxonomy/services/taxonomy-lookup.service.js';
 import {
   AddProviderIndustryDto,
+  AddProviderPlaceDto,
   AddProviderServiceDto,
   PublishProviderServiceDto,
   AddProviderStandardDto,
@@ -280,6 +281,17 @@ export class ProviderController {
       id: dto.locationId,
       coverageType: dto.coverageType ?? null,
     });
+  }
+
+  @Post('profile/locations/place')
+  @HttpCode(HttpStatus.CREATED)
+  @RequirePermission(P.locations, 'create')
+  addPlace(
+    @CurrentOrganization() context: OrganizationAccessContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: AddProviderPlaceDto,
+  ) {
+    return this.capabilities.addPlace(context.organization.id, user.sub, dto);
   }
 
   @Delete('profile/locations/:locationId')

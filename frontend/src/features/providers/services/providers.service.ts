@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 
 import type {
+  CoverageType,
   LocationSelection,
   ProviderCatalog,
   ProviderIndustryItem,
@@ -74,4 +75,11 @@ export const providersService = {
     api.put<ProviderIndustryItem[]>("/provider/profile/industries", { industryIds }, scoped(organizationId)),
   replaceLocations: (organizationId: string, locations: LocationSelection[]) =>
     api.put<ProviderLocationItem[]>("/provider/profile/locations", { locations }, scoped(organizationId)),
+  /** Adds a country/state/city picked from the geo lookup; the API creates the catalogue location if needed. */
+  addPlace: (
+    organizationId: string,
+    input: { countryCode: string; state?: string | null; city?: string | null; coverageType?: CoverageType | null },
+  ) => api.post<ProviderLocationItem[]>("/provider/profile/locations/place", input, scoped(organizationId)),
+  removeLocation: (organizationId: string, locationId: string) =>
+    api.delete<ProviderLocationItem[]>(`/provider/profile/locations/${locationId}`, scoped(organizationId)),
 };

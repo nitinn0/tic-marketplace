@@ -119,6 +119,24 @@ export default function ProfessionalDetailPage() {
               ) : null}
             </dl>
 
+            {professional.services?.length ? (
+              <div className="mt-8 border-t border-[#EADFCF] pt-6">
+                <h2 className="font-display text-lg font-semibold text-[#12303A]">Services</h2>
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {professional.services.map((service) => (
+                    <li key={service.id}>
+                      <Link
+                        href={routes.service(service.slug)}
+                        className="inline-flex rounded-full border border-[#EADFCF] bg-[#FBF6F0] px-3 py-1 text-sm text-[#0F4C5C] transition hover:border-[#7CC0C8]"
+                      >
+                        {service.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             {professional.bio ? (
               <div className="mt-8 border-t border-[#EADFCF] pt-6">
                 <h2 className="font-display text-lg font-semibold text-[#12303A]">About</h2>

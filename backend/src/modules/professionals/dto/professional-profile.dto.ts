@@ -1,6 +1,15 @@
 import { AvailabilityStatus, ProfessionalType } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
 
+import { CustomProviderServiceDto } from '../../providers/dto/provider-capabilities.dto.js';
 import { OptionalNotNull, Squish, Trim, TrimUpper } from '../../../common/dto/transforms.js';
 
 /** verification_status is not accepted from clients; it is reserved for the Phase 5 workflow. */
@@ -96,6 +105,22 @@ export class UpdateProfessionalProfileDto {
 }
 
 /** Self-serve join for independents: grants PROFESSIONAL role and creates the profile. */
+/** Catalogue services an independent offers, plus new services to create under a subcategory. */
+export class SelectProfessionalServicesDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ArrayUnique({ message: 'serviceIds must not contain duplicate entries' })
+  @IsUUID('all', { each: true })
+  serviceIds: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CustomProviderServiceDto)
+  customServices?: CustomProviderServiceDto[];
+}
+
 export class OnboardProfessionalDto extends CreateProfessionalProfileDto {
   @Trim()
   @IsString()
@@ -106,4 +131,18 @@ export class OnboardProfessionalDto extends CreateProfessionalProfileDto {
   @IsString()
   @Length(2, 80)
   lastName: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ArrayUnique({ message: 'serviceIds must not contain duplicate entries' })
+  @IsUUID('all', { each: true })
+  serviceIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CustomProviderServiceDto)
+  customServices?: CustomProviderServiceDto[];
 }

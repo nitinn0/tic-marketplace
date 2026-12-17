@@ -29,6 +29,14 @@ services:
         value: 7d
       - key: JWT_EXPIRES_IN
         value: "900"
+      # Real email delivery (password reset links etc). Set both in the Render dashboard.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Country / state / city lookups (https://countrystatecity.in).
+      - key: CSC_API_KEY
+        sync: false
 
   - type: web
     name: tic-frontend

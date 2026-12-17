@@ -34,6 +34,23 @@ export type ProfessionalProfile = {
   createdAt: string;
   updatedAt: string;
   experience: ProfessionalExperience[];
+  services?: ProfessionalServiceItem[];
+};
+
+export type ProfessionalServiceItem = {
+  id: string;
+  name: string;
+  slug: string;
+  active: boolean;
+  effectiveActive: boolean;
+  category: { id: string; name: string; categoryType?: string } | null;
+  categoryPath: string[];
+  assignedAt: string;
+};
+
+export type ProfessionalServicesInput = {
+  serviceIds: string[];
+  customServices?: Array<{ categoryId: string; name: string; description?: string | null }>;
 };
 
 export type ProfessionalProfileInput = {
@@ -47,11 +64,12 @@ export type ProfessionalProfileInput = {
   publicProfile?: boolean;
 };
 
-export type OnboardProfessionalInput = ProfessionalProfileInput & {
-  firstName: string;
-  lastName: string;
-  professionalType: ProfessionalType;
-};
+export type OnboardProfessionalInput = ProfessionalProfileInput &
+  Partial<ProfessionalServicesInput> & {
+    firstName: string;
+    lastName: string;
+    professionalType: ProfessionalType;
+  };
 
 export type MarketplaceProfessional = {
   id: string;

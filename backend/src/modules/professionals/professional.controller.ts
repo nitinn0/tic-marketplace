@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { CreateExperienceDto, UpdateExperienceDto } from './dto/professional-exp
 import {
   CreateProfessionalProfileDto,
   OnboardProfessionalDto,
+  SelectProfessionalServicesDto,
   UpdateProfessionalProfileDto,
 } from './dto/professional-profile.dto.js';
 import { ChatService } from '../chat/chat.service.js';
@@ -106,6 +108,21 @@ export class ProfessionalController {
   @RequirePermission(P.profile, 'edit')
   updateProfile(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpdateProfessionalProfileDto) {
     return this.profiles.update(user.sub, dto);
+  }
+
+  @Get('services')
+  @UseGuards(JwtAuthGuard, PermissionGuard)
+  @RequirePermission(P.profile, 'view')
+  listServices(@CurrentUser() user: AuthenticatedUser) {
+    return this.profiles.listOwnServices(user.sub);
+  }
+
+  /** Replaces the services this individual offers; custom entries are created in the catalogue. */
+  @Put('services')
+  @UseGuards(JwtAuthGuard, PermissionGuard)
+  @RequirePermission(P.profile, 'edit')
+  replaceServices(@CurrentUser() user: AuthenticatedUser, @Body() dto: SelectProfessionalServicesDto) {
+    return this.profiles.setServices(user.sub, dto);
   }
 
   @Get('experience')

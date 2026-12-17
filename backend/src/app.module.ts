@@ -22,6 +22,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { AdminProvidersModule } from './modules/admin-providers/admin-providers.module.js';
 import { AdminEmailChangesModule } from './modules/admin-email-changes/admin-email-changes.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
+import { GeoModule } from './modules/geo/geo.module.js';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { ChatModule } from './modules/chat/chat.module.js';
     AdminProvidersModule,
     AdminEmailChangesModule,
     ChatModule,
+    GeoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

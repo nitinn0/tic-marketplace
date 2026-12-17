@@ -87,6 +87,26 @@ export class OrganizationAccessService {
     );
   }
 
+  /**
+   * The organization a request acts in when the client sent none: the user's most recently used
+   * ACTIVE membership, optionally limited to some organization types. Null when there is none.
+   */
+  async findDefaultOrganizationId(userId: string, organizationTypes?: OrganizationType[]) {
+    const membership = await this.prisma.organizationUser.findFirst({
+      where: {
+        userId,
+        membershipStatus: 'ACTIVE',
+        organization: {
+          status: 'ACTIVE',
+          ...(organizationTypes?.length ? { organizationType: { in: organizationTypes } } : {}),
+        },
+      },
+      orderBy: [{ lastAccessedAt: { sort: 'desc', nulls: 'last' } }, { joinedAt: 'asc' }],
+      select: { organizationId: true },
+    });
+    return membership?.organizationId ?? null;
+  }
+
   async resolve(
     userId: string,
     organizationId: string,

@@ -13,6 +13,7 @@ import {
   PasswordStrengthMeter,
 } from "@/features/auth/components/auth-field";
 import { AuthShell } from "@/features/auth/components/auth-shell";
+import { CityPicker, EMPTY_PLACE, formatPlace, type PlaceValue } from "@/features/geo/city-picker";
 import { organizationsService } from "@/features/organizations/services/organizations.service";
 import { professionalsService } from "@/features/professionals/services/professionals.service";
 import type { ProfessionalType } from "@/features/professionals/types";
@@ -77,20 +78,6 @@ const JOIN_CATEGORIES = [
   },
 ] as const;
 
-const BASE_CITIES = [
-  "Ahmedabad",
-  "Bengaluru",
-  "Chennai",
-  "Delhi NCR",
-  "Hyderabad",
-  "Jaipur",
-  "Kolkata",
-  "Mumbai",
-  "Pune",
-  "Surat",
-  "Other / Remote",
-];
-
 const loginHref = `${routes.login}?next=${encodeURIComponent(routes.join)}`;
 
 function splitFullName(fullName: string) {
@@ -115,8 +102,8 @@ export default function JoinPage() {
   const [password, setPassword] = useState("");
   const [organisationName, setOrganisationName] = useState("");
   const [fullName, setFullName] = useState("");
-  const [baseCity, setBaseCity] = useState("");
-  const [categories, setCategories] = useState<string[]>([]);
+  const [place, setPlace] = useState<PlaceValue>(EMPTY_PLACE);
+  const baseCity = place.city.trim() ? formatPlace(place) : "";
   const [catalog, setCatalog] = useState<Pick<ProviderCatalog, "categories" | "services"> | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
@@ -132,7 +119,6 @@ export default function JoinPage() {
   }, []);
 
   useEffect(() => {
-    if (kind !== "organisation") return;
     let cancelled = false;
 
     async function fetchCatalog(url: string) {
@@ -181,12 +167,7 @@ export default function JoinPage() {
     return () => {
       cancelled = true;
     };
-  }, [kind]);
-
-  const selectedCategories = useMemo(
-    () => JOIN_CATEGORIES.filter((entry) => categories.includes(entry.id)),
-    [categories],
-  );
+  }, []);
 
   const hasOrgServices = selectedServiceIds.length > 0 || customServices.length > 0;
 
@@ -197,7 +178,7 @@ export default function JoinPage() {
       if (!hasOrgServices) return false;
     } else {
       if (fullName.trim().length < 3) return false;
-      if (categories.length === 0) return false;
+      if (!hasOrgServices) return false;
     }
     if (!signedIn) {
       if (!email.trim().includes("@") || password.length < 8) return false;
@@ -205,7 +186,6 @@ export default function JoinPage() {
     return true;
   }, [
     baseCity,
-    categories.length,
     email,
     fullName,
     hasOrgServices,
@@ -214,10 +194,6 @@ export default function JoinPage() {
     password,
     signedIn,
   ]);
-
-  function toggleCategory(id: string) {
-    setCategories((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
-  }
 
   async function ensureSession(names: { firstName: string; lastName: string }) {
     const stored = getStoredSession();
@@ -262,7 +238,7 @@ export default function JoinPage() {
       description: [about.trim(), accreditation.trim() ? `Primary accreditation: ${accreditation.trim()}` : "", baseCity ? `Base city: ${baseCity}` : ""]
         .filter(Boolean)
         .join("\n\n"),
-      countryCode: "IN",
+      countryCode: place.countryCode || "IN",
     });
     setActiveOrganizationId(organization.id);
     await organizationsService.switch(organization.id);
@@ -293,6 +269,13 @@ export default function JoinPage() {
       })),
     });
 
+    // The base city becomes the first coverage location. Not fatal: it can be added later.
+    if (place.city.trim() && place.state.trim()) {
+      await providersService
+        .addPlace(organization.id, { countryCode: place.countryCode, state: place.state, city: place.city })
+        .catch(() => undefined);
+    }
+
     router.push(await destinationWithTerms(routes.providerProfile));
     router.refresh();
   }
@@ -312,7 +295,14 @@ export default function JoinPage() {
 
     await ensureSession(names);
 
-    const professionalType = selectedCategories[0]?.professionalType ?? "OTHER";
+    // The professional type follows the top-level category of the first chosen service.
+    const [firstProviderType] = providerTypesFromSelection(
+      catalog,
+      selectedServiceIds,
+      customServices.map((entry) => entry.categoryId),
+    );
+    const professionalType =
+      JOIN_CATEGORIES.find((entry) => entry.providerType === firstProviderType)?.professionalType ?? "OTHER";
     await professionalsService.onboard({
       firstName: names.firstName,
       lastName: names.lastName,
@@ -323,6 +313,8 @@ export default function JoinPage() {
       primaryAccreditation: accreditation.trim() || null,
       publicProfile: true,
       availabilityStatus: "AVAILABLE",
+      serviceIds: selectedServiceIds,
+      customServices: customServices.map(({ categoryId, name, description }) => ({ categoryId, name, description })),
     });
 
     router.push(await destinationWithTerms(routes.professionalProfile));
@@ -455,72 +447,36 @@ export default function JoinPage() {
             </>
           )}
 
-          <AuthField label="Base city" htmlFor="baseCity">
-            <select
-              id="baseCity"
-              required
-              value={baseCity}
-              onChange={(event) => setBaseCity(event.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-500/10"
-            >
-              <option value="">Select base city</option>
-              {BASE_CITIES.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </select>
+          <AuthField label="Base city" htmlFor="baseCity-city" hint="Country, state, then search your city.">
+            <CityPicker
+              idPrefix="baseCity"
+              value={place}
+              onChange={setPlace}
+              disabled={loading}
+              fieldClassName="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-4 focus:ring-sky-500/10 disabled:cursor-not-allowed disabled:opacity-60"
+            />
           </AuthField>
 
-          {kind === "organisation" ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-slate-700">Services you provide</p>
-              <p className="text-xs text-slate-500">
-                Select one or more of the four categories, then subcategories, then services. Add a new service if needed.
-              </p>
-              {catalogError ? (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">{catalogError}</div>
-              ) : null}
-              {!catalog && !catalogError ? (
-                <p className="text-sm text-slate-500">Loading service catalogue…</p>
-              ) : null}
-              <ServiceCascadePicker
-                catalog={catalog}
-                selectedServiceIds={selectedServiceIds}
-                onSelectedServiceIdsChange={setSelectedServiceIds}
-                customServices={customServices}
-                onCustomServicesChange={setCustomServices}
-                disabled={loading || !catalog}
-              />
-            </div>
-          ) : (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-slate-700">Categories</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Categories">
-                {JOIN_CATEGORIES.map((category) => {
-                  const active = categories.includes(category.id);
-                  return (
-                    <button
-                      key={category.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => toggleCategory(category.id)}
-                      className={cn(
-                        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
-                        active
-                          ? "border-[#0F4C5C] bg-[#E8F4F5] text-[#0F4C5C]"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300",
-                      )}
-                    >
-                      {category.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-700">Services you provide</p>
+            <p className="text-xs text-slate-500">
+              Select one or more of the four categories, then subcategories, then services. Add a new service if needed.
+            </p>
+            {catalogError ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">{catalogError}</div>
+            ) : null}
+            {!catalog && !catalogError ? <p className="text-sm text-slate-500">Loading service catalogue…</p> : null}
+            <ServiceCascadePicker
+              catalog={catalog}
+              selectedServiceIds={selectedServiceIds}
+              onSelectedServiceIdsChange={setSelectedServiceIds}
+              customServices={customServices}
+              onCustomServicesChange={setCustomServices}
+              disabled={loading || !catalog}
+            />
+          </div>
 
-<AuthField label="Primary accreditation" htmlFor="accreditation">
+          <AuthField label="Primary accreditation" htmlFor="accreditation">
             <AuthInput
               id="accreditation"
               maxLength={200}

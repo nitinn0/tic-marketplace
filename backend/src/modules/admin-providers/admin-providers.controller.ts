@@ -1,4 +1,5 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 
 import { CurrentUser, type AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -16,6 +17,25 @@ export class AdminProvidersController {
   @RequirePermission(O.platformAccess, 'view')
   list(@Query('verificationStatus') verificationStatus?: string) {
     return this.providers.list(verificationStatus);
+  }
+
+  @Get(':id')
+  @RequirePermission(O.platformAccess, 'view')
+  detail(@Param('id', ParseUUIDPipe) id: string) {
+    return this.providers.detail(id);
+  }
+
+  @Get(':id/documents/:documentId')
+  @RequirePermission(O.platformAccess, 'view')
+  async document(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { file, originalName, mimeType } = await this.providers.openDocument(id, documentId);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${originalName.replace(/"/g, '')}"`);
+    return file;
   }
 
   @Post(':id/verify')

@@ -113,7 +113,12 @@ export function ProviderVerificationCard({
             <li key={provider.id} className="rounded-2xl border border-slate-200 bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900">{provider.organizationName}</p>
+                  <Link
+                    href={routes.adminProvider(provider.id)}
+                    className="font-semibold text-slate-900 hover:text-sky-700 hover:underline"
+                  >
+                    {provider.organizationName}
+                  </Link>
                   <p className="mt-0.5 text-sm text-slate-500">
                     {provider.legalName} · {provider.serviceCount} service{provider.serviceCount === 1 ? "" : "s"} · Submitted{" "}
                     {formatWhen(provider.createdAt)}
@@ -129,7 +134,13 @@ export function ProviderVerificationCard({
                     </p>
                   ) : null}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={routes.adminProvider(provider.id)}
+                    className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-sky-700 hover:border-sky-300 hover:bg-sky-50"
+                  >
+                    View profile
+                  </Link>
                   <Button
                     type="button"
                     size="sm"

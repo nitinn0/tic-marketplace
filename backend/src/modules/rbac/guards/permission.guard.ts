@@ -60,16 +60,42 @@ export class PermissionGuard implements CanActivate {
     }
 
     if (scope) {
-      const organizationId = this.extractOrganizationId(req, scope);
-      const organizationContext = await this.organizationAccess.resolve(req.user.sub, organizationId, {
+      const allowedTypes = scope.organizationTypes;
+      const { organizationId: requestedId, fromParam } = this.extractOrganizationId(req, scope);
+      const fallbackAllowed = !fromParam && scope.allowHeader !== false;
+
+      let organizationId = requestedId;
+      if (!organizationId && fallbackAllowed) {
+        // The client has no active organization stored (fresh sign-in, cleared storage):
+        // act in the user's most recently used organization of an allowed type.
+        organizationId = (await this.organizationAccess.findDefaultOrganizationId(req.user.sub, allowedTypes)) ?? undefined;
+      }
+      if (!organizationId) {
+        throw new BadRequestException(
+          allowedTypes?.length
+            ? `You need an active ${allowedTypes.map((type) => type.toLowerCase()).join(' or ')} organization to use this feature`
+            : 'Organization context is required (X-Organization-Id header)',
+        );
+      }
+
+      let organizationContext = await this.organizationAccess.resolve(req.user.sub, organizationId, {
         requireMembership: scope.requireMembership,
       });
 
-      const allowedTypes = scope.organizationTypes;
       if (allowedTypes?.length && !allowedTypes.includes(organizationContext.organization.organizationType)) {
-        throw new ForbiddenException(
-          `This feature is only available to ${allowedTypes.join(' or ')} organizations`,
-        );
+        // The client's active organization is of another type (e.g. a provider organization on a
+        // buyer page). Switch to one of the user's organizations that is allowed here, if any.
+        const fallbackId = fallbackAllowed
+          ? await this.organizationAccess.findDefaultOrganizationId(req.user.sub, allowedTypes)
+          : null;
+        if (!fallbackId) {
+          throw new ForbiddenException(
+            `This feature is only available to ${allowedTypes.join(' or ')} organizations`,
+          );
+        }
+        organizationContext = await this.organizationAccess.resolve(req.user.sub, fallbackId, {
+          requireMembership: scope.requireMembership,
+        });
       }
 
       if (required) {
@@ -97,14 +123,11 @@ export class PermissionGuard implements CanActivate {
     const fromParam = scope.param ? req.params?.[scope.param] : undefined;
     const rawHeader = req.headers[ORGANIZATION_HEADER];
     const fromHeader = scope.allowHeader === false ? undefined : Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
-    const organizationId = fromParam ?? fromHeader;
+    const organizationId = (fromParam ?? fromHeader)?.trim() || undefined;
 
-    if (!organizationId) {
-      throw new BadRequestException('Organization context is required (X-Organization-Id header)');
-    }
-    if (!isUUID(organizationId)) {
+    if (organizationId && !isUUID(organizationId)) {
       throw new BadRequestException('Invalid organization id');
     }
-    return organizationId;
+    return { organizationId, fromParam: Boolean(fromParam) };
   }
 }

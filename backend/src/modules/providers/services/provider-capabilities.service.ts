@@ -17,6 +17,7 @@ import {
   type TaxonomyReferenceKind,
 } from '../../taxonomy/services/taxonomy-lookup.service.js';
 import { slugify } from '../../taxonomy/utils/slug.util.js';
+import { buildLocationKey } from '../../taxonomy/utils/location.util.js';
 import { ancestorsOf, isEffectivelyActive } from '../../taxonomy/utils/tree.util.js';
 
 export type CapabilityKind = TaxonomyReferenceKind;
@@ -228,6 +229,54 @@ export class ProviderCapabilitiesService {
     }
 
     return this.list(providerId, kind);
+  }
+
+  /**
+   * Adds a place chosen from the country/state/city lookup. The matching catalogue location is
+   * reused when it exists, otherwise created, so providers are not limited to admin-curated rows.
+   */
+  async addPlace(
+    organizationId: string,
+    actorId: string,
+    input: { countryCode: string; state?: string | null; city?: string | null; coverageType?: CoverageType | null },
+  ) {
+    await this.requireProfileId(organizationId);
+    const clean = (value: string | null | undefined) => value?.trim().replace(/\s+/g, ' ') || null;
+    const parts = {
+      countryCode: input.countryCode.trim().toUpperCase(),
+      state: clean(input.state),
+      city: clean(input.city),
+      postalCode: null,
+    };
+    if (!/^[A-Z]{2}$/.test(parts.countryCode)) throw new BadRequestException('Choose a country');
+    if (parts.city && !parts.state) throw new BadRequestException('Choose a state for this city');
+
+    const locationKey = buildLocationKey(parts);
+    let location = await this.prisma.location.findUnique({ where: { locationKey } });
+    if (location && !location.active) {
+      throw new BadRequestException('This location has been disabled by an administrator');
+    }
+    if (!location) {
+      try {
+        location = await this.prisma.location.create({ data: { ...parts, locationKey, active: true } });
+        await this.audit.log({
+          action: AUDIT_ACTIONS.taxonomyCreated,
+          entityType: AUDIT_ENTITIES.location,
+          entityId: location.id,
+          actorUserId: actorId,
+          organizationId,
+          metadata: { locationKey, postedByOrganization: true },
+        });
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        location = await this.prisma.location.findUniqueOrThrow({ where: { locationKey } });
+      }
+    }
+
+    return this.add(organizationId, actorId, 'locations', {
+      id: location.id,
+      coverageType: input.coverageType ?? (parts.city ? 'LOCAL' : parts.state ? 'REGIONAL' : 'NATIONAL'),
+    });
   }
 
   async remove(organizationId: string, actorId: string, kind: CapabilityKind, refId: string) {

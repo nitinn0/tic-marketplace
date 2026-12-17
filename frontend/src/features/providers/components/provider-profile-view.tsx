@@ -127,7 +127,7 @@ function ProviderWorkspace({ context }: { context: OrganizationContext }) {
     accessVia: context.accessVia,
     hasPlatformAccess: context.hasPlatformAccess,
   };
-  const can = (code: string, action: "view" | "create" | "edit") => canInOrganization(access, code, action);
+  const can = (code: string, action: "view" | "create" | "edit" | "delete") => canInOrganization(access, code, action);
 
   const profile = useApiResource(() => providersService.getProfile(organizationId), [organizationId]);
   const catalog = useApiResource(() => providersService.catalog(organizationId), [organizationId]);
@@ -231,7 +231,7 @@ function ProviderProfileDetails({
   catalog: ProviderCatalog | null;
   catalogError: string | null;
   readOnlyReason: string | null;
-  can: (code: string, action: "view" | "create" | "edit") => boolean;
+  can: (code: string, action: "view" | "create" | "edit" | "delete") => boolean;
   onChanged: () => Promise<void>;
 }) {
   const [editingBasic, setEditingBasic] = useState(false);
@@ -358,11 +358,11 @@ function ProviderProfileDetails({
       />
 
       <LocationsSection
+        organizationId={organizationId}
         assigned={capabilities.locations}
-        catalog={catalog?.locations ?? []}
-        canEdit={can(P.locations, "edit")}
-        onSave={async (locations) => {
-          await providersService.replaceLocations(organizationId, locations);
+        canEdit={can(P.locations, "create")}
+        canDelete={can(P.locations, "delete")}
+        onChanged={async () => {
           await onChanged();
         }}
       />

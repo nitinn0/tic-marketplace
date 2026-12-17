@@ -104,7 +104,12 @@ function VerificationPanel() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-semibold text-slate-900">{provider.organizationName}</p>
+                  <Link
+                    href={routes.adminProvider(provider.id)}
+                    className="font-semibold text-slate-900 hover:text-sky-700 hover:underline"
+                  >
+                    {provider.organizationName}
+                  </Link>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                       provider.verificationStatus === "VERIFIED"
@@ -146,7 +151,13 @@ function VerificationPanel() {
                   <p className="mt-3 text-sm text-slate-500">No services selected yet.</p>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={routes.adminProvider(provider.id)}
+                  className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-medium text-sky-700 hover:border-sky-300 hover:bg-sky-50"
+                >
+                  View full profile
+                </Link>
                 {provider.verificationStatus !== "VERIFIED" ? (
                   <Button
                     type="button"

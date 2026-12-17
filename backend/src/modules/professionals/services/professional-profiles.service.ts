@@ -14,8 +14,12 @@ import { CreateExperienceDto, UpdateExperienceDto } from '../dto/professional-ex
 import {
   CreateProfessionalProfileDto,
   OnboardProfessionalDto,
+  SelectProfessionalServicesDto,
   UpdateProfessionalProfileDto,
 } from '../dto/professional-profile.dto.js';
+import { TaxonomyLookupService } from '../../taxonomy/services/taxonomy-lookup.service.js';
+import { isEffectivelyActive } from '../../taxonomy/utils/tree.util.js';
+import { slugify } from '../../taxonomy/utils/slug.util.js';
 import { isProfessionalProfilePubliclyVisible, PUBLIC_PROFESSIONAL_PROFILE_WHERE } from '../professional-visibility.js';
 
 const EXPERIENCE_ORDER: Prisma.ProfessionalExperienceOrderByWithRelationInput[] = [
@@ -64,6 +68,7 @@ export class ProfessionalProfilesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly lookup: TaxonomyLookupService,
   ) {}
 
   async get(userId: string) {
@@ -82,7 +87,135 @@ export class ProfessionalProfilesService {
       lastName: profile.user.lastName,
       publiclyVisible: isProfessionalProfilePubliclyVisible(profile, profile.user),
       experience: profile.experience.map(toExperience),
+      services: await this.listServices(profile.id),
     };
+  }
+
+  async listOwnServices(userId: string) {
+    const profile = await this.requireProfile(userId);
+    return this.listServices(profile.id);
+  }
+
+  /** Services an individual offers, with their category path, sorted like provider services. */
+  async listServices(professionalId: string) {
+    const [rows, index] = await Promise.all([
+      this.prisma.professionalService.findMany({ where: { professionalId }, include: { service: true } }),
+      this.lookup.categoryIndex(),
+    ]);
+    return rows
+      .map(({ service, createdAt }) => {
+        const category = index.byId.get(service.categoryId);
+        return {
+          id: service.id,
+          name: service.name,
+          slug: service.slug,
+          active: service.active,
+          effectiveActive: service.active && isEffectivelyActive(index, service.categoryId),
+          category: category ? { id: category.id, name: category.name, categoryType: category.categoryType } : null,
+          categoryPath: this.lookup.categoryPath(index, service.categoryId),
+          assignedAt: createdAt,
+        };
+      })
+      .sort((a, b) => a.categoryPath.join('/').localeCompare(b.categoryPath.join('/')) || a.name.localeCompare(b.name));
+  }
+
+  /** Replaces the services this individual offers. New custom services are added to the catalogue. */
+  async setServices(userId: string, dto: SelectProfessionalServicesDto) {
+    const profile = await this.requireProfile(userId);
+
+    const customIds: string[] = [];
+    for (const custom of dto.customServices ?? []) {
+      customIds.push(await this.ensureCatalogueService(userId, custom));
+    }
+    const serviceIds = [...new Set([...(dto.serviceIds ?? []), ...customIds])];
+
+    const invalid = await this.lookup.unassignableIds('services', serviceIds);
+    if (invalid.length > 0) {
+      throw new BadRequestException(`Some services do not exist or are inactive: ${invalid.join(', ')}`);
+    }
+
+    const current = await this.prisma.professionalService.findMany({
+      where: { professionalId: profile.id },
+      select: { serviceId: true },
+    });
+    const currentIds = new Set(current.map((row) => row.serviceId));
+    const wanted = new Set(serviceIds);
+    const added = serviceIds.filter((id) => !currentIds.has(id));
+    const removed = [...currentIds].filter((id) => !wanted.has(id));
+
+    if (added.length || removed.length) {
+      await this.prisma.$transaction(async (tx) => {
+        if (removed.length) {
+          await tx.professionalService.deleteMany({
+            where: { professionalId: profile.id, serviceId: { in: removed } },
+          });
+        }
+        if (added.length) {
+          await tx.professionalService.createMany({
+            data: added.map((serviceId) => ({ professionalId: profile.id, serviceId })),
+            skipDuplicates: true,
+          });
+        }
+        await this.audit.log(
+          {
+            action: AUDIT_ACTIONS.professionalProfileUpdated,
+            entityType: AUDIT_ENTITIES.professionalProfile,
+            entityId: profile.id,
+            actorUserId: userId,
+            targetUserId: userId,
+            metadata: { services: { added, removed } },
+          },
+          tx,
+        );
+      });
+    }
+
+    return this.listServices(profile.id);
+  }
+
+  private async ensureCatalogueService(
+    actorId: string,
+    input: { categoryId: string; name: string; description?: string | null },
+  ) {
+    const index = await this.lookup.categoryIndex();
+    if (!isEffectivelyActive(index, input.categoryId)) {
+      throw new BadRequestException('Choose an active subcategory');
+    }
+    if (!index.byId.get(input.categoryId)?.parentId) {
+      throw new BadRequestException('Choose a subcategory, not a top-level category');
+    }
+
+    const name = input.name.trim().replace(/\s+/g, ' ');
+    const description = input.description?.trim() || null;
+    const existing = await this.prisma.service.findFirst({
+      where: { categoryId: input.categoryId, name: { equals: name, mode: 'insensitive' } },
+    });
+    if (existing) {
+      if (!existing.active) throw new BadRequestException('This service exists but is inactive');
+      return existing.id;
+    }
+
+    const base = slugify(name);
+    if (!base) throw new BadRequestException('Enter a name that can be used in the service URL');
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const slug = attempt === 0 ? base : `${base.slice(0, 110)}-${attempt + 1}`.replace(/-+$/g, '');
+      try {
+        const service = await this.prisma.service.create({
+          data: { categoryId: input.categoryId, name, slug, description, active: true },
+        });
+        await this.audit.log({
+          action: AUDIT_ACTIONS.taxonomyCreated,
+          entityType: AUDIT_ENTITIES.service,
+          entityId: service.id,
+          actorUserId: actorId,
+          metadata: { name, slug, categoryId: input.categoryId, postedByProfessional: true },
+        });
+        return service.id;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
+    }
+    throw new ConflictException('A service with this name could not be created');
   }
 
   /**
@@ -149,6 +282,10 @@ export class ProfessionalProfilesService {
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('You already have a professional profile');
       throw error;
+    }
+
+    if (dto.serviceIds?.length || dto.customServices?.length) {
+      await this.setServices(userId, { serviceIds: dto.serviceIds ?? [], customServices: dto.customServices });
     }
 
     return this.get(userId);
@@ -357,6 +494,7 @@ export class ProfessionalProfilesService {
       },
     });
     if (!profile) return null;
+    const services = await this.listServices(profile.id);
 
     return {
       id: profile.id,
@@ -370,6 +508,9 @@ export class ProfessionalProfilesService {
       yearsExperience: profile.yearsExperience,
       availabilityStatus: profile.availabilityStatus,
       verificationStatus: profile.verificationStatus,
+      services: services
+        .filter((service) => service.effectiveActive)
+        .map(({ id, name, slug, categoryPath }) => ({ id, name, slug, categoryPath })),
       experience: profile.experience.map(({ organizationName, jobTitle, startDate, endDate, description }) => ({
         organizationName,
         jobTitle,

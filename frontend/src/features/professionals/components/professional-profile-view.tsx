@@ -21,6 +21,7 @@ import type { AvailabilityStatus, ProfessionalProfile } from "../types";
 import { AVAILABILITY_STATUSES, availabilityLabels, availabilityTones, professionalTypeLabels } from "../utils/labels";
 import { ExperienceSection } from "./experience-section";
 import { ProfessionalBasicForm } from "./professional-basic-form";
+import { ProfessionalServicesSection } from "./professional-services-section";
 
 /** The signed-in user's own professional profile. User-level: no organization is involved. */
 export function ProfessionalProfileView() {
@@ -156,6 +157,8 @@ function ProfessionalProfileDetails({
           </dl>
         )}
       </SectionCard>
+
+      <ProfessionalServicesSection services={profile.services ?? []} canEdit={canEditProfile} onChanged={onChanged} />
 
       <ExperienceSection experience={profile.experience} onChanged={onChanged} {...experiencePermissions} />
 

@@ -10,7 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { EmailChangeRequestsCard } from "@/features/admin/components/email-change-requests-card";
 import { ProviderVerificationCard } from "@/features/admin/components/provider-verification-card";
 import { useOrganizations } from "@/features/organizations/hooks/use-organizations";
-import { hasPermission, ORGANIZATION_FUNCTIONALITIES } from "@/features/organizations/utils/permissions";
+import {
+  canInOrganization,
+  hasPermission,
+  ORGANIZATION_FUNCTIONALITIES,
+  PROVIDER_FUNCTIONALITIES,
+} from "@/features/organizations/utils/permissions";
+import { LocationsSection } from "@/features/providers/components/locations-section";
 import { ProviderBasicForm } from "@/features/providers/components/provider-basic-form";
 import { ProviderServicesPanel } from "@/features/providers/components/provider-services-panel";
 import { providersService } from "@/features/providers/services/providers.service";
@@ -77,7 +83,7 @@ function Panel({ children }: { children: ReactNode }) {
 
 export default function ProviderDashboardPage() {
   const router = useRouter();
-  const { me, status, error: profileError, activeOrganization } = useOrganizations();
+  const { me, status, error: profileError, activeOrganization, activeContext } = useOrganizations();
   const [profile, setProfile] = useState<ProviderProfile | null>(null);
   const [missingProfile, setMissingProfile] = useState(false);
   const [rfqs, setRfqs] = useState<ProviderRfq[]>([]);
@@ -88,6 +94,16 @@ export default function ProviderDashboardPage() {
 
   const organizationId = activeOrganization?.organizationType === "PROVIDER" ? activeOrganization.id : null;
   const canReviewEmailChanges = hasPermission(me?.permissions, ORGANIZATION_FUNCTIONALITIES.platformAccess, "view");
+  const organizationAccess = activeContext
+    ? {
+        permissions: activeContext.permissions,
+        status: activeContext.organization.status,
+        accessVia: activeContext.accessVia,
+        hasPlatformAccess: activeContext.hasPlatformAccess,
+      }
+    : null;
+  const canEditLocations = canInOrganization(organizationAccess, PROVIDER_FUNCTIONALITIES.locations, "create");
+  const canDeleteLocations = canInOrganization(organizationAccess, PROVIDER_FUNCTIONALITIES.locations, "delete");
 
   useEffect(() => {
     if (status === "anonymous" && !isAuthenticated()) {
@@ -428,6 +444,40 @@ export default function ProviderDashboardPage() {
                       Post a service
                       <ArrowRight className="h-4 w-4" aria-hidden />
                     </button>
+                  </Panel>
+                </div>
+
+                <div>
+                  <Panel>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#E36F47]">
+                          <MapPin className="h-4 w-4" aria-hidden />
+                          Locations
+                        </p>
+                        <p className="mt-1 text-sm text-[#5A6A6F]">
+                          Where you deliver services. RFQs are matched against these locations.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-5">
+                      {profile ? (
+                        <LocationsSection
+                          bare
+                          organizationId={organizationId}
+                          assigned={profile.capabilities.locations}
+                          canEdit={canEditLocations}
+                          canDelete={canDeleteLocations}
+                          onChanged={(locations) =>
+                            setProfile((current) =>
+                              current ? { ...current, capabilities: { ...current.capabilities, locations } } : current,
+                            )
+                          }
+                        />
+                      ) : (
+                        <p className="text-sm text-[#5A6A6F]">Save your profile first, then add locations.</p>
+                      )}
+                    </div>
                   </Panel>
                 </div>
 

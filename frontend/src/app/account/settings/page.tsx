@@ -6,6 +6,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 
 import { Container } from "@/components/common/container";
 import { AuthField, AuthInput, AuthPasswordInput } from "@/features/auth/components/auth-field";
+import { ChangePasswordCard } from "@/features/account/change-password-card";
 import { useOrganizations } from "@/features/organizations/hooks/use-organizations";
 import { ApiError, api } from "@/lib/api";
 import { routes } from "@/lib/constants";
@@ -170,7 +171,7 @@ export default function AccountSettingsPage() {
           <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-[#F2A98B]">Account</p>
           <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight md:text-4xl">Account settings</h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/75">
-            Manage the email address used to sign in. Email changes need super admin approval after you verify the new
+            Manage your password and the email address used to sign in. Email changes need super admin approval after you verify the new
             address.
           </p>
         </Container>
@@ -192,6 +193,8 @@ export default function AccountSettingsPage() {
               </div>
             </dl>
           </div>
+
+          <ChangePasswordCard buttonClassName={CORAL_BTN} />
 
           <div className="mt-6 rounded-3xl border border-[#EADFCF] bg-white p-6 shadow-[0_12px_30px_-22px_rgba(18,48,58,0.45)]">
             <h2 className="font-display text-lg font-semibold text-[#12303A]">Change email</h2>

@@ -437,9 +437,10 @@ model Service {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   category  ServiceCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  providers ProviderService[]
-  documents ProviderServiceDocument[]
-  rfqs      Rfq[]
+  providers     ProviderService[]
+  professionals ProfessionalService[]
+  documents     ProviderServiceDocument[]
+  rfqs          Rfq[]
 
   @@unique([categoryId, name])
   @@index([categoryId, sortOrder])
@@ -668,12 +669,27 @@ model ProfessionalProfile {
 
   user          User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   experience    ProfessionalExperience[]
+  services      ProfessionalService[]
   conversations Conversation[]
 
   @@index([professionalType])
   @@index([verificationStatus])
   @@index([publicProfile])
   @@map("professional_profiles")
+}
+
+/// Catalogue services an independent professional offers.
+model ProfessionalService {
+  professionalId String   @map("professional_id") @db.Uuid
+  serviceId      String   @map("service_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  professional ProfessionalProfile @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  service      Service             @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@id([professionalId, serviceId])
+  @@index([serviceId])
+  @@map("professional_services")
 }
 
 model ProfessionalExperience {

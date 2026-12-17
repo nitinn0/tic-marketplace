@@ -249,6 +249,10 @@ export class MarketplaceCatalogService {
       where: { id, ...PUBLIC_PROFESSIONAL_PROFILE_WHERE },
       include: {
         user: { select: { firstName: true, lastName: true, status: true } },
+        services: {
+          where: { service: { active: true } },
+          include: { service: { select: { id: true, name: true, slug: true } } },
+        },
       },
     });
     if (!professional) throw new NotFoundException('Professional not found');
@@ -256,6 +260,9 @@ export class MarketplaceCatalogService {
       ...this.toProfessionalCard(professional),
       bio: professional.bio,
       primaryAccreditation: professional.primaryAccreditation,
+      services: professional.services
+        .map(({ service }) => service)
+        .sort((a, b) => a.name.localeCompare(b.name)),
     };
   }
 

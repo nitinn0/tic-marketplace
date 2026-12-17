@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
+import { CityPicker, EMPTY_PLACE, formatPlace, type PlaceValue } from "@/features/geo/city-picker";
 
 import type { AvailabilityStatus, ProfessionalProfile, ProfessionalProfileInput, ProfessionalType } from "../types";
 import { AVAILABILITY_STATUSES, availabilityLabels, PROFESSIONAL_TYPES, professionalTypeLabels } from "../utils/labels";
@@ -30,6 +31,7 @@ export function ProfessionalBasicForm({
     availabilityStatus: profile?.availabilityStatus ?? ("AVAILABLE" as AvailabilityStatus),
     publicProfile: profile?.publicProfile ?? false,
   });
+  const [place, setPlace] = useState<PlaceValue>(EMPTY_PLACE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,8 +90,22 @@ export function ProfessionalBasicForm({
       <Field label="Headline" htmlFor="professional-headline" className="md:col-span-2">
         <Input id="professional-headline" maxLength={160} value={form.headline} onChange={(event) => update("headline", event.target.value)} />
       </Field>
-      <Field label="Base city" htmlFor="professional-city">
-        <Input id="professional-city" maxLength={120} value={form.baseCity} onChange={(event) => update("baseCity", event.target.value)} />
+      <Field label="Base city" htmlFor="professional-city-city">
+        <div className="space-y-2">
+          {form.baseCity ? (
+            <p className="text-sm text-slate-700">
+              Current: <span className="font-medium">{form.baseCity}</span>
+            </p>
+          ) : null}
+          <CityPicker
+            idPrefix="professional-city"
+            value={place}
+            onChange={(next) => {
+              setPlace(next);
+              if (next.city.trim()) update("baseCity", formatPlace(next));
+            }}
+          />
+        </div>
       </Field>
       <Field label="Primary accreditation" htmlFor="professional-accreditation">
         <Input

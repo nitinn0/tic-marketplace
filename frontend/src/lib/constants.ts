@@ -15,6 +15,7 @@ export const routes = {
   adminRbac: "/admin/rbac",
   adminTaxonomy: "/admin/taxonomy",
   adminVerification: "/admin/verification",
+  adminProvider: (id: string) => `/admin/verification/${id}`,
   providerProfile: "/provider/profile",
   providerDashboard: "/provider/dashboard",
   professionalProfile: "/professional/profile",

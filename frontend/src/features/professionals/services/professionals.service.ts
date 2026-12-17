@@ -6,6 +6,8 @@ import type {
   ProfessionalExperience,
   ProfessionalProfile,
   ProfessionalProfileInput,
+  ProfessionalServiceItem,
+  ProfessionalServicesInput,
 } from "../types";
 
 const experience = (id: string) => `/professional/experience/${encodeURIComponent(id)}`;
@@ -16,6 +18,10 @@ export const professionalsService = {
   getProfile: () => api.get<ProfessionalProfile>("/professional/profile"),
   createProfile: (input: ProfessionalProfileInput) => api.post<ProfessionalProfile>("/professional/profile", input),
   updateProfile: (input: ProfessionalProfileInput) => api.patch<ProfessionalProfile>("/professional/profile", input),
+
+  listServices: () => api.get<ProfessionalServiceItem[]>("/professional/services"),
+  replaceServices: (input: ProfessionalServicesInput) =>
+    api.put<ProfessionalServiceItem[]>("/professional/services", input),
 
   listExperience: () => api.get<ProfessionalExperience[]>("/professional/experience"),
   createExperience: (input: ExperienceInput) => api.post<ProfessionalExperience>("/professional/experience", input),

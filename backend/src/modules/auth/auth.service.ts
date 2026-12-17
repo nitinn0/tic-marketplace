@@ -21,6 +21,7 @@ import { LoginDto } from './dto/login.dto.js';
 import { VerifyEmailDto } from './dto/verify-email.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { RequestEmailChangeDto } from './dto/request-email-change.dto.js';
 import { ConfirmEmailChangeDto } from './dto/confirm-email-change.dto.js';
 import { MailService } from '../../common/mail/mail.service.js';
@@ -354,7 +355,8 @@ export class AuthService {
 
     const frontendUrl = this.configService.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
     const resetUrl = `${frontendUrl.replace(/\/$/, '')}/reset-password?token=${rawToken}`;
-    await this.mail.send({
+    // A delivery failure must not change the response, or callers could probe for accounts.
+    await this.mail.trySend({
       to: user.email,
       subject: 'Reset your TIC Marketplace password',
       text: `Reset your password using this link (expires in 1 hour):\n\n${resetUrl}\n`,
@@ -394,6 +396,50 @@ export class AuthService {
     ]);
 
     return { message: 'Password updated. Sign in with your new password.' };
+  }
+
+  /**
+   * Changes the signed-in user's password after checking the current one. Every other session
+   * is revoked; the caller gets a fresh token pair so this device stays signed in.
+   */
+  async changePassword(requestUser: { sub: string }, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: requestUser.sub } });
+    if (!user || user.status !== 'ACTIVE' || !user.passwordHash) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const passwordValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!passwordValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
+      throw new BadRequestException('New password must be different from your current password');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+      this.prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    const tokens = await this.createTokens(user.id, user.email);
+    await this.storeRefreshToken(user.id, tokens.refreshToken);
+
+    await this.mail.trySend({
+      to: user.email,
+      subject: 'Your TIC Marketplace password was changed',
+      text: 'The password for your TIC Marketplace account was just changed. If this was not you, reset your password immediately and contact support.\n',
+      html: '<p>The password for your TIC Marketplace account was just changed.</p><p>If this was not you, reset your password immediately and contact support.</p>',
+    });
+
+    return {
+      message: 'Password updated. Other devices have been signed out.',
+      user: this.publicUser(user),
+      ...tokens,
+    };
   }
 
   /** Records Terms & Conditions acceptance once; subsequent calls are no-ops. */

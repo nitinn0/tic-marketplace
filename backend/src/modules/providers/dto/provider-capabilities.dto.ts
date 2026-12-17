@@ -85,6 +85,28 @@ export class ProviderLocationInputDto {
   coverageType?: CoverageType | null;
 }
 
+/** A place picked from the country/state/city lookup; the catalogue location is created on demand. */
+export class AddProviderPlaceDto {
+  @IsString()
+  @Length(2, 2)
+  countryCode: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  state?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  city?: string | null;
+
+  @IsOptional()
+  @TrimUpper()
+  @IsEnum(CoverageType)
+  coverageType?: CoverageType | null;
+}
+
 export class ReplaceProviderLocationsDto {
   @IsArray()
   @ArrayMaxSize(MAX_ITEMS)

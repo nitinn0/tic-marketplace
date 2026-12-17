@@ -777,7 +777,7 @@ export function HomePage() {
             <h1 className="auth-rise mt-6 font-display text-4xl font-extrabold tracking-tight text-white sm:text-5xl md:text-6xl md:leading-[1.05]">
               Find the right testing, certification or{" "}
               <span className="bg-gradient-to-r from-[#FFD7B8] via-[#F2A98B] to-[#E36F47] bg-clip-text text-transparent">
-                ESG partner.
+                Consultancy partner.
               </span>
             </h1>
             <p className="auth-rise mx-auto mt-5 max-w-xl text-base leading-relaxed text-white/75 md:text-lg lg:mx-0">

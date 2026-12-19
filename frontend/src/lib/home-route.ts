@@ -1,6 +1,7 @@
 import { getActiveOrganizationId, setActiveOrganizationId } from "@/lib/api";
 import { routes } from "@/lib/constants";
 import type { MeResponse } from "@/features/organizations/types";
+import { hasPermission, PROFESSIONAL_FUNCTIONALITIES } from "@/features/organizations/utils/permissions";
 
 /** Honour an explicit same-origin `next` param. Otherwise the caller picks a home. */
 export function requestedNext() {
@@ -19,5 +20,9 @@ export function homeForMemberships(me: MeResponse) {
     active[0] ??
     null;
   if (organization) setActiveOrganizationId(organization.id);
+  // Independent professionals have no organization: their home is their expert profile (services, experience).
+  if (!organization && hasPermission(me.permissions, PROFESSIONAL_FUNCTIONALITIES.profile, "view")) {
+    return routes.professionalProfile;
+  }
   return organization?.organizationType === "PROVIDER" ? routes.providerDashboard : routes.dashboard;
 }
